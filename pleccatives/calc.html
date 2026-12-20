@@ -1,0 +1,127 @@
+<!doctype html><html lang="no"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Regn med tre (og fire) fortegn</title>
+<style>
+body{margin:0;background:#111;color:#eee;font:15px system-ui,sans-serif;overflow:hidden}
+#p{position:fixed;top:0;left:0;right:0;max-height:55vh;overflow:auto;padding:10px 12px;background:#161616ee;z-index:2;border-bottom:1px solid #333}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0}
+button{background:#222;color:#eee;border:1px solid #444;border-radius:8px;padding:7px 11px;font-size:14px}
+button.on{background:#335;border-color:#88f}
+input{background:#000;color:#fff;border:1px solid #555;border-radius:8px;padding:8px;font:16px ui-monospace,monospace;flex:1;min-width:160px}
+.out{font:15px ui-monospace,monospace;line-height:1.5;white-space:pre-wrap;margin-top:6px}
+.hint{color:#999;font-size:13px}
+.r{color:#ff6060}.b{color:#60a0ff}.g{color:#40e060}.y{color:#ffc830}.w{color:#fff;font-weight:bold}
+a{color:#9af}
+</style></head><body>
+<div id="p">
+ <div class="row"><button id="m2">2D · 3 fortegn</button><button id="m3">3D · 4 fortegn</button>
+  <span style="width:10px"></span><button id="tAdd">Pluss</button><button id="tMul">Gange</button>
+  <a href="index.html" style="margin-left:auto">← modellene</a></div>
+ <div id="addUI">
+  <div class="row"><input id="sum" value="-3 + 5 + |4"></div>
+ </div>
+ <div id="mulUI" style="display:none">
+  <div class="row">A = <input id="A" value="1 + -1"></div>
+  <div class="row">B = <input id="B" value="1 + |1"></div>
+ </div>
+ <div class="hint">Fortegn: <span class="r">5</span> eller <span class="r">+5</span> · <span class="b">-5</span> · <span class="g">|5</span> · <span class="y">*5</span> (fjerde fortegn ⋆, bare i 3D). Skill med mellomrom eller +.</div>
+ <div class="out" id="out"></div>
+</div>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const $=id=>document.getElementById(id);
+const R=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});R.setPixelRatio(devicePixelRatio);R.setSize(innerWidth,innerHeight);document.body.appendChild(R.domElement);
+const cam=new THREE.PerspectiveCamera(40,innerWidth/innerHeight,0.1,200);const ctl=new OrbitControls(cam,R.domElement);ctl.enableDamping=true;
+let scene=new THREE.Scene(),dim=2,tab='add';
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const COL=[0xff4040,0x4080ff,0x30d050,0xffc020], CSS=['r','b','g','y'], SYM=['','-','|','⋆'];
+const tri=[0,120,240].map(d=>V(Math.cos((d+90)*Math.PI/180),Math.sin((d+90)*Math.PI/180),0));
+const tet=[V(1,1,1),V(1,-1,-1),V(-1,1,-1),V(-1,-1,1)].map(v=>v.normalize());
+{const q=new THREE.Quaternion().setFromUnitVectors(tet[0],V(0,1,0));tet.forEach(v=>v.applyQuaternion(q));}
+const E=()=>dim===2?tri:tet;
+// ---------- maths ----------
+function parse(s){const terms=[];const re=/([+\-|*⋆]?)\s*(\d+(?:[.,]\d+)?)/g;let m;
+ while((m=re.exec(s))){const sg={'':0,'+':0,'-':1,'|':2,'*':3,'⋆':3}[m[1]];const n=parseFloat(m[2].replace(',','.'));
+  if(sg>dim) return {err:'Fortegnet ⋆ (*) finnes bare i 3D. Bytt til 3D eller fjern det.'};terms.push([sg,n])}
+ if(!terms.length) return {err:'Skriv minst ett tall.'};return {terms}}
+const coef=terms=>{const c=Array(dim+1).fill(0);terms.forEach(([s,n])=>c[s]+=n);return c};
+const norm=c=>{const m=Math.min(...c);return c.map(x=>+(x-m).toFixed(6))};
+const fmtN=n=>(+n.toFixed(4)).toString().replace('.',',');
+function fmt(c,html=true){const parts=[];c.forEach((x,i)=>{if(x>1e-9){const t=SYM[i]+fmtN(x);const tt=i===1?'('+t+')':t;parts.push(html?`<span class="${CSS[i]}">${tt}</span>`:tt)}});return parts.length?parts.join(' + '):(html?'<span class="w">0</span>':'0')}
+const fmtTerm=([s,n])=>`<span class="${CSS[s]}">${SYM[s]}${fmtN(n)}</span>`;
+function tug(a,b){if(a[1]===0)return b;if(b[1]===0)return a;if(a[0]===b[0])return [a[0],a[1]+b[1]];if(Math.abs(a[1]-b[1])<1e-9)return [0,0];return a[1]>b[1]?[a[0],a[1]-b[1]]:[b[0],b[1]-a[1]]}
+const fmtArm=t=>t[1]===0?'<span class="w">0</span>':fmtTerm(t);
+function mul(a,b){const N=dim+1;const c=Array(N).fill(0);for(let i=0;i<N;i++)for(let j=0;j<N;j++)c[(i+j)%N]+=a[i]*b[j];return norm(c)}
+const pos=c=>{const p=V(0,0,0);c.forEach((x,i)=>p.add(E()[i].clone().multiplyScalar(x)));return p};
+// ---------- drawing ----------
+function label(s,p,col='#fff',size=0.45){const c=document.createElement('canvas');const x=c.getContext('2d');x.font='bold 64px system-ui';const w=x.measureText(s).width+20;c.width=w;c.height=84;x.font='bold 64px system-ui';x.fillStyle=col;x.textBaseline='middle';x.fillText(s,10,44);
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,depthTest:false}));sp.scale.set(size*w/84,size,1);sp.position.copy(p);sp.renderOrder=9;scene.add(sp)}
+function seg(a,b,col,r=0.035,head=true){const d=b.clone().sub(a);const L=d.length();if(L<1e-6)return;const u=d.clone().normalize();const hl=head?Math.min(0.3,L*0.4):0;
+ const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,L-hl,10),new THREE.MeshStandardMaterial({color:col}));m.position.copy(a.clone().add(u.clone().multiplyScalar((L-hl)/2)));m.quaternion.setFromUnitVectors(V(0,1,0),u);scene.add(m);
+ if(head){const h=new THREE.Mesh(new THREE.ConeGeometry(r*3.2,hl,14),new THREE.MeshStandardMaterial({color:col}));h.position.copy(a.clone().add(u.clone().multiplyScalar(L-hl/2)));h.quaternion.setFromUnitVectors(V(0,1,0),u);scene.add(h)}}
+function dashed(a,b,col){const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints([a,b]),new THREE.LineDashedMaterial({color:col,dashSize:.12,gapSize:.08}));l.computeLineDistances();scene.add(l)}
+function ball(p,r,col){const m=new THREE.Mesh(new THREE.SphereGeometry(r,24,16),new THREE.MeshStandardMaterial({color:col,roughness:.4}));m.position.copy(p);scene.add(m)}
+function base(extent){scene=new THREE.Scene();scene.add(new THREE.AmbientLight(0xffffff,.65));const l=new THREE.DirectionalLight(0xffffff,1.5);l.position.set(4,6,5);scene.add(l);
+ const L=Math.max(extent*1.15,2.5);E().forEach((e,i)=>{dashed(e.clone().multiplyScalar(-0),e.clone().multiplyScalar(L),COL[i]);label(['+','−','|','⋆'][i],e.clone().multiplyScalar(L+0.35),'#'+COL[i].toString(16).padStart(6,'0'),0.5)});
+ if(dim===2){const s=Math.max(1,Math.ceil(L/6));for(let a=-12;a<=12;a+=s)for(let b=-12;b<=12;b+=s){const p=tri[0].clone().multiplyScalar(a).add(tri[1].clone().multiplyScalar(b));if(p.length()<L)ball(p,0.025*Math.max(1,L/4),0x555555)}}
+ return L}
+function frame(L){const d=L*2.3/Math.min(1,cam.aspect);if(dim===2){cam.position.set(0,0,d)}else{cam.position.copy(V(0.55,0.45,0.75).normalize().multiplyScalar(d))}ctl.target.set(0,0,0);ctl.update()}
+// ---------- views ----------
+let lastKey='';
+function render(){const key=dim+tab+$('sum').value+$('A').value+$('B').value;if(key===lastKey)return;lastKey=key;
+ $('m2').classList.toggle('on',dim===2);$('m3').classList.toggle('on',dim===3);$('tAdd').classList.toggle('on',tab==='add');$('tMul').classList.toggle('on',tab==='mul');
+ $('addUI').style.display=tab==='add'?'':'none';$('mulUI').style.display=tab==='mul'?'':'none';
+ layout();tab==='add'?doAdd():doMul();layout()}
+function layout(){const h=$('p').offsetHeight;Object.assign(R.domElement.style,{position:'fixed',top:h+'px',left:'0'});R.setSize(innerWidth,innerHeight-h);cam.aspect=innerWidth/(innerHeight-h);cam.updateProjectionMatrix()}
+function doAdd(){const P=parse($('sum').value);if(P.err){$('out').innerHTML='⚠️ '+P.err;return}
+ const t=P.terms,c=coef(t),n=norm(c);
+ // walk extent
+ let cur=V(0,0,0),ext=0;const pts=[cur.clone()];t.forEach(([s,x])=>{cur=cur.clone().add(E()[s].clone().multiplyScalar(x));pts.push(cur);ext=Math.max(ext,cur.length())});
+ const L=base(ext);
+ for(let i=0;i<t.length;i++)seg(pts[i],pts[i+1],COL[t[i][0]],0.03*Math.max(1,L/4));
+ // normal-form route
+ let q=V(0,0,0);n.forEach((x,i)=>{if(x>0){const q2=q.clone().add(E()[i].clone().multiplyScalar(x));seg(q,q2,0xffffff,0.02*Math.max(1,L/4));q=q2}});
+ const res=pos(n);ball(res,0.09*Math.max(1,L/4),0xffffff);label('svar',res.clone().add(V(0.3,0.3,0).multiplyScalar(Math.max(1,L/4))),'#fff',0.4*Math.max(1,L/4));
+ ball(V(0,0,0),0.05*Math.max(1,L/4),0x999999);
+ frame(L);
+ // tug-of-war
+ const lf=t.reduce((a,b)=>tug(a,b)),rf=t.reduceRight((a,b)=>tug(b,a));
+ const same=lf[0]===rf[0]&&Math.abs(lf[1]-rf[1])<1e-9||(lf[1]===0&&rf[1]===0);
+ const m=Math.min(...c);
+ $('out').innerHTML=
+`<b>Ute i ${dim===2?'planet':'rommet'} (alltid samme svar):</b>
+Per arm: ${c.map((x,i)=>`<span class="${CSS[i]}">${['+','−','|','⋆'][i]}${fmtN(x)}</span>`).join('  ')}
+Trekk fra minste (${fmtN(m)}) på alle: ${n.map((x,i)=>`<span class="${CSS[i]}">${['+','−','|','⋆'][i]}${fmtN(x)}</span>`).join('  ')}
+Svar: <span class="w">${fmt(n)}</span>   (hvit vei: samme endepunkt som de fargede pilene)
+
+<b>Tautrekking på armene (parentesene avgjør):</b>
+Venstre først:  ${t.map(fmtTerm).reduce((a,b)=>`(${a} + ${b})`)} = ${fmtArm(lf)}
+Høyre først:    ${t.map(fmtTerm).reduceRight((a,b)=>`(${b} + ${a})`)} = ${fmtArm(rf)}
+${t.length<3?'Med to tall kan parentesene ikke spille noen rolle.':same?'✅ Samme svar denne gangen.':'💥 Forskjellig svar med samme tall!'}`}
+function doMul(){const a=parse($('A').value),b=parse($('B').value);if(a.err||b.err){$('out').innerHTML='⚠️ '+(a.err||b.err);return}
+ const ca=norm(coef(a.terms)),cb=norm(coef(b.terms)),cp=mul(ca,cb);
+ const pa=pos(ca),pb=pos(cb),pp=pos(cp);const ext=Math.max(pa.length(),pb.length(),pp.length(),1);const L=base(ext);const k=Math.max(1,L/4);
+ seg(V(0,0,0),pa,0x40e0ff,0.035*k);seg(V(0,0,0),pb,0xff60ff,0.035*k);
+ ball(pa,0.08*k,0x40e0ff);ball(pb,0.08*k,0xff60ff);label('A',pa.clone().add(V(.25,.25,0).multiplyScalar(k)),'#40e0ff',0.45*k);label('B',pb.clone().add(V(.25,.25,0).multiplyScalar(k)),'#ff60ff',0.45*k);
+ const zero=cp.every(x=>x<1e-9);if(!zero)seg(V(0,0,0),pp,0xffffff,0.035*k);
+ ball(pp,0.11*k,0xffffff);label(zero?'A·B = 0':'A·B',pp.clone().add(V(.3,-.35,0).multiplyScalar(k)),'#fff',0.45*k);
+ frame(L);
+ const aZ=ca.every(x=>x<1e-9),bZ=cb.every(x=>x<1e-9);
+ $('out').innerHTML=
+`A = ${fmt(ca)}
+B = ${fmt(cb)}
+A · B = <span class="w">${fmt(cp)}</span>
+
+Regel: hvert fortegn er ett klikk videre (+ → − → |${dim===3?' → ⋆':''} → +). Størrelser ganges, klikk legges sammen, så ledd for ledd.
+${zero&&!aZ&&!bZ?'💥 <b>A og B er ikke null, men A · B = 0.</b> Dette skjer bare i 3D, og det er grunnen til at du ikke kan dele der.':dim===2?'I 2D er dette vanlig gange av komplekse tall: produktet blir aldri null med mindre A eller B er null.':''}`}
+$('m2').onclick=()=>{dim=2;if(/[*⋆]/.test($('sum').value))$('sum').value='-3 + 5 + |4';if(tab==='mul'){$('A').value='2 + |1';$('B').value='1 + -1'}lastKey='';render()};
+$('m3').onclick=()=>{dim=3;if(tab==='add')$('sum').value='5 + -3 + |4 + *2';else{$('A').value='1 + -1';$('B').value='1 + |1'}lastKey='';render()};
+$('tAdd').onclick=()=>{tab='add';lastKey='';render()};$('tMul').onclick=()=>{tab='mul';if(dim===2&&$('A').value==='1 + -1'){$('A').value='2 + |1';$('B').value='1 + -1'}lastKey='';render()};
+['sum','A','B'].forEach(id=>$(id).addEventListener('input',render));
+const h=new URLSearchParams(location.search);if(h.get('d')==='3')dim=3;if(h.get('t')==='mul')tab='mul';if(h.get('s'))$('sum').value=h.get('s');
+if(dim===3&&!h.get('s')){$('sum').value='5 + -3 + |4 + *2'}if(tab==='mul'&&dim===2){$('A').value='2 + |1';$('B').value='1 + -1'}
+render();
+addEventListener('resize',layout);
+(function loop(){requestAnimationFrame(loop);ctl.update();R.render(scene,cam)})();
+</script></body></html>

@@ -1,0 +1,83 @@
+<!doctype html><html lang="no"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tre (og fire) fortegn</title>
+<style>
+body{margin:0;background:#111;color:#eee;font:15px system-ui,sans-serif;overflow:hidden}
+#ui{position:fixed;top:0;left:0;right:0;padding:10px;display:flex;gap:6px;flex-wrap:wrap;z-index:2;background:#111c}
+button{background:#222;color:#eee;border:1px solid #444;border-radius:8px;padding:8px 12px;font-size:14px}
+button.on{background:#335;border-color:#88f}
+#txt{position:fixed;bottom:0;left:0;right:0;padding:12px 14px;background:#111d;line-height:1.4;z-index:2}
+</style></head><body>
+<div id="ui">
+<button data-v="2d">1 · 2D: tre armer, 120°</button>
+<button data-v="3d">2 · 3D: fire armer, 109,5°</button>
+<button data-v="metan">3 · Metan CH₄</button>
+<button data-v="sammen">4 · Armer + metan oppå hverandre</button>
+<button data-v="alleplan">5 · «120° i alle plan»?</button>
+<a href="calc.html"><button>🧮 Regn selv</button></a>
+</div>
+<div id="txt"></div>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+const R=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+R.setPixelRatio(devicePixelRatio);R.setSize(innerWidth,innerHeight);document.body.appendChild(R.domElement);
+const cam=new THREE.PerspectiveCamera(40,innerWidth/innerHeight,0.1,100);
+const ctl=new OrbitControls(cam,R.domElement);ctl.enableDamping=true;
+let scene;
+const C={red:0xff4040,blue:0x4080ff,green:0x30d050,gold:0xffc020,grey:0x888888,white:0xf0f0f0};
+function label(s,pos,col='#fff',size=0.5){const c=document.createElement('canvas');const x=c.getContext('2d');x.font='bold 64px system-ui';const w=x.measureText(s).width+20;c.width=w;c.height=84;x.font='bold 64px system-ui';x.fillStyle=col;x.textBaseline='middle';x.fillText(s,10,44);
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,depthTest:false}));sp.scale.set(size*w/84,size,1);sp.position.copy(pos);sp.renderOrder=9;scene.add(sp);return sp}
+function arrow(dir,len,col,name){const d=dir.clone().normalize();const a=new THREE.ArrowHelper(d,new THREE.Vector3(),len,col,0.35,0.2);a.line.material.linewidth=3;
+ const cyl=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,len-0.35,12),new THREE.MeshStandardMaterial({color:col}));cyl.position.copy(d.clone().multiplyScalar((len-0.35)/2));cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d);scene.add(cyl);scene.add(a);
+ if(name)label(name,d.clone().multiplyScalar(len+0.45),'#'+col.toString(16).padStart(6,'0'),0.55)}
+function arc(a,b,r,col,txt){const A=a.clone().normalize(),B=b.clone().normalize();const pts=[];const ang=A.angleTo(B);const ax=new THREE.Vector3().crossVectors(A,B).normalize();
+ for(let i=0;i<=40;i++){pts.push(A.clone().applyAxisAngle(ax,ang*i/40).multiplyScalar(r))}
+ scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),new THREE.LineBasicMaterial({color:col})));
+ if(txt){const m=A.clone().applyAxisAngle(ax,ang/2).multiplyScalar(r+0.35);label(txt,m,'#ffffff',0.4)}}
+function ball(p,r,col){const m=new THREE.Mesh(new THREE.SphereGeometry(r,32,24),new THREE.MeshStandardMaterial({color:col,roughness:0.4}));m.position.copy(p);scene.add(m);return m}
+function bond(a,b,col=0xaaaaaa){const d=b.clone().sub(a);const m=new THREE.Mesh(new THREE.CylinderGeometry(0.09,0.09,d.length(),16),new THREE.MeshStandardMaterial({color:col}));m.position.copy(a.clone().add(b).multiplyScalar(.5));m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());scene.add(m)}
+function lights(){scene.add(new THREE.AmbientLight(0xffffff,0.6));const l=new THREE.DirectionalLight(0xffffff,1.6);l.position.set(4,6,5);scene.add(l)}
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const tet=[V(1,1,1),V(1,-1,-1),V(-1,1,-1),V(-1,-1,1)].map(v=>v.normalize());
+// rotate so one arm points straight up for readability
+const q=new THREE.Quaternion().setFromUnitVectors(tet[0],V(0,1,0));tet.forEach(v=>v.applyQuaternion(q));
+const tri=[0,120,240].map(d=>V(Math.cos((d+90)*Math.PI/180),Math.sin((d+90)*Math.PI/180),0));
+function bestCam(dist){let best=-1,bd=null;for(let th=0;th<360;th+=2)for(let ph=0.2;ph<=0.6;ph+=0.05){const d=V(Math.cos(th*Math.PI/180)*Math.cos(ph),Math.sin(ph),Math.sin(th*Math.PI/180)*Math.cos(ph));const s=Math.min(...tet.map(x=>new THREE.Vector3().crossVectors(d,x).length()));if(s>best){best=s;bd=d}}bd.applyAxisAngle(V(0,1,0),0.5);bd.y+=0.35;cam.position.copy(bd.normalize().multiplyScalar(dist))}
+const views={
+'2d'(){cam.position.set(0,0.3,11);
+ tri.forEach((v,i)=>arrow(v,2.4,[C.red,C.blue,C.green][i],['+','−','|'][i]));
+ arc(tri[0],tri[1],0.9,0xffffff,'120°');arc(tri[1],tri[2],0.9,0xffffff,'120°');arc(tri[2],tri[0],0.9,0xffffff,'120°');
+ // Eisenstein lattice dots
+ for(let a=-4;a<=4;a++)for(let b=-4;b<=4;b++){const p=tri[0].clone().multiplyScalar(a*0.8).add(tri[1].clone().multiplyScalar(b*0.8));if(p.length()<3.6)ball(p,0.05,0x777777)}
+ return 'Ett flatt plan. Tre armer: rød (+), blå (−), grønn (|), 120° mellom hver. 1 + (−1) + (|1) = 0. De grå prikkene er Eisenstein-gitteret: alle punkter du kan nå ved å gå hele steg langs armene.'},
+'3d'(){bestCam(11);
+ const cols=[C.red,C.blue,C.green,C.gold],nm=['+','−','|','4.'];
+ tet.forEach((v,i)=>arrow(v,2.4,cols[i],nm[i]));
+ for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([tet[i].clone().multiplyScalar(2.4),tet[j].clone().multiplyScalar(2.4)]),new THREE.LineDashedMaterial({color:0x555555,dashSize:.15,gapSize:.1})).computeLineDistances());
+ arc(tet[0],tet[1],0.9,0xffffff,'109,5°');arc(tet[1],tet[2],0.9,0xffffff,'109,5°');
+ return 'I rommet: fire armer mot hjørnene i et tetraeder (stiplet). Hver arm står 109,5° fra ALLE de tre andre. Summen av alle fire er null. Det er IKKE mulig å få fire armer som alle står 120° fra hverandre. Dra for å rotere.'},
+'metan'(){bestCam(10);
+ ball(V(0,0,0),0.55,0x333333);
+ tet.forEach(v=>{const p=v.clone().multiplyScalar(2);bond(V(0,0,0),p);ball(p,0.35,C.white);label('H',p.clone().multiplyScalar(1.28),'#ddd',0.45)});
+ label('C',V(0.75,0.45,0.4),'#aaa',0.45);
+ arc(tet[0],tet[1],0.9,0xffffff,'109,5°');
+ return 'Metan (CH₄): karbon i midten, fire hydrogen så langt fra hverandre som mulig. Resultatet er nøyaktig samme form: 109,5° mellom alle bindingene.'},
+'sammen'(){bestCam(11);
+ const cols=[C.red,C.blue,C.green,C.gold];
+ ball(V(0,0,0),0.45,0x333333);
+ tet.forEach((v,i)=>{const p=v.clone().multiplyScalar(1.6);bond(V(0,0,0),p,0x666666);ball(p,0.28,C.white);arrow(v,2.6,cols[i])});
+ return 'Begge oppå hverandre: pilene (de fire «fortegnene» i 3D) peker rett gjennom hydrogenatomene. Metan ER 3D-versjonen av den tre-armede tallinja.'},
+'alleplan'(){cam.position.set(7,5.5,8.5);
+ const planes=[[V(1,0,0),V(0,1,0),0xff6060,'xy'],[V(0,1,0),V(0,0,1),0x60ff60,'yz'],[V(0,0,1),V(1,0,0),0x6090ff,'xz']];
+ planes.forEach(([a,b,col])=>{for(let k=0;k<3;k++){const t=k*2*Math.PI/3+Math.PI/2;arrow(a.clone().multiplyScalar(Math.cos(t)).add(b.clone().multiplyScalar(Math.sin(t))),2.2,col)}
+  const g=new THREE.Mesh(new THREE.CircleGeometry(2.4,48),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:.07,side:THREE.DoubleSide}));g.quaternion.setFromUnitVectors(V(0,0,1),new THREE.Vector3().crossVectors(a,b));scene.add(g)});
+ return 'Hvis du tenker «tre armer på 120° i hvert plan»: da får du ni armer (tre per plan). Innenfor hvert plan står de 120°, men armer fra ulike plan står ikke 120° fra hverandre (noen står 90°, noen andre vinkler). Det henger ikke sammen som ett system. Er det dette du så for deg?'}
+};
+function show(v){scene=new THREE.Scene();lights();ctl.target.set(0,0,0);document.getElementById('txt').textContent=views[v]();ctl.autoRotate=v!=='2d';ctl.autoRotateSpeed=1.2;ctl.update();
+ document.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));location.hash=v}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+show(location.hash.slice(1)||'2d');window.show=show;
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
+(function loop(){requestAnimationFrame(loop);ctl.update();R.render(scene,cam)})();
+</script></body></html>
