@@ -6,6 +6,8 @@ Her er modellene som ble laget for å utforske hvor langt spøken holder, og hva
 
 ## Modellene
 
+**Prøv dem live:** [3D-modeller](https://johannes-code.github.io/rare-konsepter/pleccatives/) · [kalkulator](https://johannes-code.github.io/rare-konsepter/pleccatives/calc.html)
+
 **[index.html](index.html): fem 3D-modeller du kan rotere**
 
 | | | |

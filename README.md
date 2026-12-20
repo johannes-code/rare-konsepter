@@ -4,7 +4,9 @@ Interaktive modeller av rare matematiske og fysiske ideer, laget for å *se* kon
 
 | Konsept | Hva | Start |
 |---|---|---|
-| [Pleccatives](pleccatives/) | «En tredje type tall»: en tallinje med tre armer, fra internett-meme til Eisenstein-heltall og metanmolekylet | [`pleccatives/index.html`](pleccatives/index.html) |
+| [Pleccatives](pleccatives/README.md) | «En tredje type tall»: en tallinje med tre armer, fra internett-meme til Eisenstein-heltall og metanmolekylet | [3D-modeller](https://johannes-code.github.io/rare-konsepter/pleccatives/) · [kalkulator](https://johannes-code.github.io/rare-konsepter/pleccatives/calc.html) |
+
+**Live:** https://johannes-code.github.io/rare-konsepter/
 
 Alt er statiske HTML-filer (three.js fra CDN). Åpne dem direkte, eller kjør en lokal server:
 
